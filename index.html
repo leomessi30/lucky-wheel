@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>随机转盘</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #1e1e2f 0%, #2d2d44 100%);
+    color: #eee;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 32px 16px;
+  }
+  .app {
+    display: flex;
+    gap: 40px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 1000px;
+    width: 100%;
+  }
+  h1 { font-size: 22px; margin-bottom: 16px; font-weight: 600; }
+
+  /* 转盘区域 */
+  .wheel-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .wheel-wrap {
+    position: relative;
+    width: 380px;
+    height: 380px;
+  }
+  /* 顶部指针 */
+  .pointer {
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 16px solid transparent;
+    border-right: 16px solid transparent;
+    border-top: 28px solid #ff4757;
+    z-index: 5;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.4));
+  }
+  canvas {
+    border-radius: 50%;
+    box-shadow: 0 8px 30px rgba(0,0,0,.4);
+    transition: transform 5s cubic-bezier(.17,.67,.18,.99);
+  }
+  .spin-btn {
+    padding: 12px 40px;
+    font-size: 18px;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(135deg, #ff6b6b, #ee5253);
+    border: none;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(238,82,83,.4);
+    transition: transform .15s, box-shadow .15s;
+  }
+  .spin-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(238,82,83,.5); }
+  .spin-btn:active:not(:disabled) { transform: translateY(0); }
+  .spin-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .result {
+    min-height: 28px;
+    font-size: 20px;
+    font-weight: 600;
+    color: #ffd32a;
+    text-align: center;
+  }
+
+  /* 选项编辑区 */
+  .panel {
+    background: rgba(255,255,255,.06);
+    border-radius: 16px;
+    padding: 24px;
+    width: 320px;
+  }
+  .add-row { display: flex; gap: 8px; margin-bottom: 16px; }
+  .add-row input {
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 8px;
+    background: rgba(0,0,0,.2);
+    color: #eee;
+    font-size: 14px;
+  }
+  .add-row input:focus { outline: none; border-color: #ff6b6b; }
+  .add-row button {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 8px;
+    background: #ff6b6b;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  ul { list-style: none; max-height: 300px; overflow-y: auto; }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    background: rgba(255,255,255,.05);
+  }
+  li.removed { opacity: .4; }
+  li.removed .name { text-decoration: line-through; }
+  li .dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+  li .name { flex: 1; font-size: 14px; }
+  li .del {
+    border: none;
+    background: transparent;
+    color: #ff6b6b;
+    font-size: 18px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .hint { font-size: 12px; color: #888; margin-top: 8px; }
+
+  /* 开关与重置 */
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    gap: 12px;
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle input { width: 16px; height: 16px; cursor: pointer; accent-color: #ff6b6b; }
+  .reset-btn {
+    padding: 8px 14px;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 8px;
+    background: transparent;
+    color: #eee;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .reset-btn:hover { background: rgba(255,255,255,.1); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="wheel-area">
+    <h1>🎡 随机转盘</h1>
+    <div class="wheel-wrap">
+      <div class="pointer"></div>
+      <canvas id="wheel" width="380" height="380"></canvas>
+    </div>
+    <button class="spin-btn" id="spinBtn">开始抽奖</button>
+    <div class="result" id="result"></div>
+  </div>
+
+  <div class="panel">
+    <h1>选项设置</h1>
+    <div class="add-row">
+      <input type="text" id="optInput" placeholder="输入一个选项，回车添加" maxlength="20">
+      <button id="addBtn">添加</button>
+    </div>
+    <div class="controls">
+      <label class="toggle">
+        <input type="checkbox" id="removeToggle">
+        抽中后移除
+      </label>
+      <button class="reset-btn" id="resetBtn">重置奖池</button>
+    </div>
+    <ul id="optList"></ul>
+    <p class="hint">勾选「抽中后移除」后，中奖项不再被抽中，但转盘外观不变；右侧列表会标注「已抽出」</p>
+  </div>
+</div>
+
+<script>
+const COLORS = ['#FF6B6B','#FECA57','#48DBFB','#1DD1A1','#5F27CD','#FF9FF3','#54A0FF','#FF9F43','#00D2D3','#C8D6E5'];
+const STORAGE_KEY = 'luckyWheelState';
+
+// 每个选项: { name, active, color }  active=false 表示已被移除出奖池
+let options = [];
+let removeOnWin = false;
+let rotation = 0;        // 当前累计旋转角度（deg）
+let spinning = false;
+
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+const size = canvas.width;
+const center = size / 2;
+const radius = center - 4;
+
+/* ---------- 持久化 ---------- */
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ options, removeOnWin }));
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (Array.isArray(data.options) && data.options.length) {
+        options = data.options;
+        removeOnWin = !!data.removeOnWin;
+        return;
+      }
+    }
+  } catch (e) { /* 数据损坏则回退默认 */ }
+  // 默认示例
+  const defaults = ['苹果', '香蕉', '橙子', '西瓜', '葡萄', '芒果'];
+  options = defaults.map((name, i) => ({ name, active: true, color: COLORS[i % COLORS.length] }));
+}
+
+/* ---------- 工具 ---------- */
+function activeOptions() {
+  return options.filter(o => o.active);
+}
+function nextColor() {
+  return COLORS[options.length % COLORS.length];
+}
+
+/* ---------- 绘制 ---------- */
+function drawWheel() {
+  ctx.clearRect(0, 0, size, size);
+  const n = options.length;
+  if (n === 0) {
+    ctx.fillStyle = '#555';
+    ctx.beginPath();
+    ctx.arc(center, center, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#aaa';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('请添加选项', center, center + 5);
+    return;
+  }
+  const arc = (Math.PI * 2) / n;
+  for (let i = 0; i < n; i++) {
+    const start = i * arc - Math.PI / 2; // 从正上方开始
+    ctx.beginPath();
+    ctx.moveTo(center, center);
+    ctx.arc(center, center, radius, start, start + arc);
+    ctx.closePath();
+    // 转盘外观始终不变，所有选项保持原色（是否已抽出只影响能否被抽中）
+    ctx.fillStyle = options[i].color;
+    ctx.fill();
+
+    // 文字：限制在「外缘 → 中心圆」这段宽度内，过长则缩小字号，仍放不下则截断
+    ctx.save();
+    ctx.translate(center, center);
+    ctx.rotate(start + arc / 2);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fff';
+
+    const maxWidth = radius - 16 - 32; // 可用宽度：外缘留白 16，中心圆半径约 28 再留点余量
+    let fontSize = 16;
+    let text = options[i].name;
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    // 先尝试缩小字号（最小到 9px）
+    while (ctx.measureText(text).width > maxWidth && fontSize > 9) {
+      fontSize--;
+      ctx.font = `bold ${fontSize}px sans-serif`;
+    }
+    // 到下限仍超宽 → 截断加省略号
+    if (ctx.measureText(text).width > maxWidth) {
+      while (text.length > 1 && ctx.measureText(text + '…').width > maxWidth) {
+        text = text.slice(0, -1);
+      }
+      text += '…';
+    }
+    ctx.fillText(text, radius - 16, fontSize * 0.35);
+    ctx.restore();
+  }
+  // 中心圆
+  ctx.beginPath();
+  ctx.arc(center, center, 28, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.fillStyle = '#333';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('GO', center, center + 5);
+}
+
+/* ---------- 抽奖 ---------- */
+function spin() {
+  const pool = activeOptions();
+  if (spinning || pool.length < 1) return;
+  spinning = true;
+  document.getElementById('result').textContent = '';
+  document.getElementById('spinBtn').disabled = true;
+
+  const n = options.length;          // 转盘扇区总数（含已抽出）
+  const arc = 360 / n;
+  // 只在还没中过的选项里抽
+  const winner = pool[Math.floor(Math.random() * pool.length)];
+  const winnerIdx = options.indexOf(winner); // 在完整列表里的位置 → 决定指针停在哪个扇区
+
+  const targetWithinTurn = 360 - (winnerIdx * arc + arc / 2);
+  const extraTurns = 5;
+  const finalRotation = rotation + extraTurns * 360 + ((targetWithinTurn - (rotation % 360)) + 360) % 360;
+  rotation = finalRotation;
+
+  canvas.style.transform = `rotate(${rotation}deg)`;
+
+  setTimeout(() => {
+    spinning = false;
+    document.getElementById('spinBtn').disabled = false;
+    document.getElementById('result').textContent = `🎉 抽中选项：${winner.name}`;
+
+    if (removeOnWin) {
+      winner.active = false; // 仅移出中奖池，转盘上仍显示
+      // 奖池被抽空 → 自动重置，下一轮重新全部参与
+      if (activeOptions().length === 0) {
+        options.forEach(o => o.active = true);
+      }
+      renderList();
+      drawWheel();
+      save();
+    }
+  }, 5100);
+}
+
+/* ---------- 列表 ---------- */
+function renderList() {
+  const ul = document.getElementById('optList');
+  ul.innerHTML = '';
+  options.forEach((opt, i) => {
+    const li = document.createElement('li');
+    if (!opt.active) li.classList.add('removed');
+    li.innerHTML = `
+      <span class="dot" style="background:${opt.color}"></span>
+      <span class="name"></span>
+      <button class="del" title="删除">×</button>`;
+    li.querySelector('.name').textContent = opt.name + (opt.active ? '' : '（已抽出）');
+    li.querySelector('.del').onclick = () => {
+      options.splice(i, 1);
+      renderList();
+      drawWheel();
+      save();
+    };
+    ul.appendChild(li);
+  });
+}
+
+function addOption() {
+  const input = document.getElementById('optInput');
+  const val = input.value.trim();
+  if (!val) return;
+  options.push({ name: val, active: true, color: nextColor() });
+  input.value = '';
+  renderList();
+  drawWheel();
+  save();
+}
+
+function resetPool() {
+  options.forEach(o => o.active = true);
+  document.getElementById('result').textContent = '';
+  renderList();
+  drawWheel();
+  save();
+}
+
+/* ---------- 事件绑定 ---------- */
+document.getElementById('spinBtn').onclick = spin;
+document.getElementById('addBtn').onclick = addOption;
+document.getElementById('resetBtn').onclick = resetPool;
+document.getElementById('optInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addOption();
+});
+const removeToggle = document.getElementById('removeToggle');
+removeToggle.addEventListener('change', () => {
+  removeOnWin = removeToggle.checked;
+  save();
+});
+
+/* ---------- 初始化 ---------- */
+load();
+removeToggle.checked = removeOnWin;
+drawWheel();
+renderList();
+</script>
+</body>
+</html>
