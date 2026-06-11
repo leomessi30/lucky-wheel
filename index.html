@@ -35,8 +35,8 @@
   }
   .wheel-wrap {
     position: relative;
-    width: 380px;
-    height: 380px;
+    width: min(380px, 86vw);
+    aspect-ratio: 1 / 1;
   }
   /* 顶部指针 */
   .pointer {
@@ -52,6 +52,9 @@
     filter: drop-shadow(0 2px 3px rgba(0,0,0,.4));
   }
   canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
     border-radius: 50%;
     box-shadow: 0 8px 30px rgba(0,0,0,.4);
     transition: transform 5s cubic-bezier(.17,.67,.18,.99);
@@ -86,6 +89,7 @@
     border-radius: 16px;
     padding: 24px;
     width: 320px;
+    max-width: 100%;
   }
   .add-row { display: flex; gap: 8px; margin-bottom: 16px; }
   .add-row input {
@@ -203,9 +207,18 @@ let spinning = false;
 
 const canvas = document.getElementById('wheel');
 const ctx = canvas.getContext('2d');
-const size = canvas.width;
+const size = 380;              // 逻辑绘制尺寸（坐标系），绘制代码都按它来
 const center = size / 2;
 const radius = center - 4;
+
+// 高分屏适配：按设备像素比放大绘制缓冲区，避免手机上模糊
+function setupHiDPI() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // 之后所有绘制按逻辑像素 size 计算
+}
+setupHiDPI();
 
 /* ---------- 持久化 ---------- */
 function save() {
